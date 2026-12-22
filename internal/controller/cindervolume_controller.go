@@ -745,6 +745,7 @@ func (r *CinderVolumeReconciler) generateServiceConfigs(
 	}
 	customData[cinder.DefaultsConfigFileName] = string(cinderSecret.Data[cinder.DefaultsConfigFileName])
 	customData[cinder.CustomConfigFileName] = string(cinderSecret.Data[cinder.CustomConfigFileName])
+	customData[cinder.OslomessagingSnippetFileName] = string(cinderSecret.Data[cinder.OslomessagingSnippetFileName])
 
 	customSecrets := ""
 	for _, secretName := range instance.Spec.CustomServiceConfigSecrets {

@@ -49,6 +49,13 @@ const (
 
 	// DefaultsConfigFileName -
 	DefaultsConfigFileName = "00-global-defaults.conf"
+	// OslomessagingSnippetFileName is the file name of the oslo_messaging.conf
+	// snippet taken from the TransportURL secret. It sorts after
+	// 00-global-defaults.conf and before the 02-/03-/04- custom files, so
+	// user-provided configuration overrides the snippet's values while the
+	// service-specific settings in 00-global-defaults.conf (for example
+	// heartbeat_timeout_threshold) do not.
+	OslomessagingSnippetFileName = "00-oslo-messaging.conf"
 	// ServiceConfigFileName -
 	ServiceConfigFileName = "01-service-defaults.conf"
 	// CustomConfigFileName -

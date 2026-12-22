@@ -21,6 +21,7 @@ import (
 	. "github.com/onsi/gomega" //revive:disable:dot-imports
 	cinderv1 "github.com/openstack-k8s-operators/cinder-operator/api/v1beta1"
 	"github.com/openstack-k8s-operators/cinder-operator/internal/cinder"
+	rabbitmqv1 "github.com/openstack-k8s-operators/infra-operator/apis/rabbitmq/v1beta1"
 	keystonev1 "github.com/openstack-k8s-operators/keystone-operator/api/v1beta1"
 	condition "github.com/openstack-k8s-operators/lib-common/modules/common/condition"
 	batchv1 "k8s.io/api/batch/v1"
@@ -49,6 +50,9 @@ func CreateCinderMessageBusSecret(namespace string, name string) *corev1.Secret 
 		types.NamespacedName{Namespace: namespace, Name: name},
 		map[string][]byte{
 			"transport_url": fmt.Appendf(nil, "rabbit://%s/fake", name),
+			// The TransportURL controller always renders the snippet key;
+			// classic queue settings here match a Mirrored cluster.
+			rabbitmqv1.TransportURLSecretOslomessagingSnippetKey: rabbitmqv1.OslomessagingSnippet(rabbitmqv1.QueueTypeMirrored),
 		},
 	)
 	logger.Info("Secret created", "name", name)

@@ -63,6 +63,10 @@ func ManageJob(
 							Key:  CustomConfigFileName,
 							Path: CustomConfigFileName,
 						},
+						{
+							Key:  OslomessagingSnippetFileName,
+							Path: OslomessagingSnippetFileName,
+						},
 					},
 				},
 			},

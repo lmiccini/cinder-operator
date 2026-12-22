@@ -39,6 +39,7 @@ import (
 	cinderv1 "github.com/openstack-k8s-operators/cinder-operator/api/v1beta1"
 	"github.com/openstack-k8s-operators/cinder-operator/internal/cinder"
 	memcachedv1 "github.com/openstack-k8s-operators/infra-operator/apis/memcached/v1beta1"
+	rabbitmqv1 "github.com/openstack-k8s-operators/infra-operator/apis/rabbitmq/v1beta1"
 	topologyv1 "github.com/openstack-k8s-operators/infra-operator/apis/topology/v1beta1"
 	keystonev1 "github.com/openstack-k8s-operators/keystone-operator/api/v1beta1"
 	"github.com/openstack-k8s-operators/lib-common/modules/common/clusterdns"
@@ -1961,6 +1962,14 @@ var _ = Describe("Cinder with RabbitMQ Quorum Queues", func() {
 			keystone.SimulateKeystoneServiceReady(cinderTest.CinderKeystoneService)
 			keystone.SimulateKeystoneEndpointReady(cinderTest.CinderKeystoneEndpoint)
 
+			// The queue-type dependent rabbit settings live in the snippet
+			// copied from the TransportURL secret.
+			infra.AssertOslomessagingSnippet(
+				cinderTest.CinderConfigSecret,
+				cinder.OslomessagingSnippetFileName,
+				rabbitmqv1.QueueTypeQuorum,
+			)
+
 			Eventually(func(g Gomega) {
 				configSecret := th.GetSecret(cinderTest.CinderConfigSecret)
 				g.Expect(configSecret).ShouldNot(BeNil())
@@ -1968,9 +1977,8 @@ var _ = Describe("Cinder with RabbitMQ Quorum Queues", func() {
 				conf := configSecret.Data["00-global-defaults.conf"]
 				configString := string(conf)
 				g.Expect(configString).Should(ContainSubstring("[oslo_messaging_rabbit]"))
-				g.Expect(configString).Should(ContainSubstring("rabbit_quorum_queue=true"))
-				g.Expect(configString).Should(ContainSubstring("rabbit_transient_quorum_queue=true"))
-				g.Expect(configString).Should(ContainSubstring("amqp_durable_queues=true"))
+				g.Expect(configString).Should(ContainSubstring("heartbeat_timeout_threshold=60"))
+				g.Expect(configString).ShouldNot(ContainSubstring("rabbit_quorum_queue"))
 			}, timeout, interval).Should(Succeed())
 		})
 	})
@@ -2003,39 +2011,26 @@ var _ = Describe("Cinder with RabbitMQ Quorum Queues", func() {
 			keystone.SimulateKeystoneServiceReady(cinderTest.CinderKeystoneService)
 			keystone.SimulateKeystoneEndpointReady(cinderTest.CinderKeystoneEndpoint)
 
-			// Verify config without quorum queue settings when disabled
-			Eventually(func(g Gomega) {
-				configSecret := th.GetSecret(cinderTest.CinderConfigSecret)
-				g.Expect(configSecret).ShouldNot(BeNil())
+			// Verify the classic snippet when disabled
+			infra.AssertOslomessagingSnippet(
+				cinderTest.CinderConfigSecret,
+				cinder.OslomessagingSnippetFileName,
+				rabbitmqv1.QueueTypeMirrored,
+			)
 
-				conf := configSecret.Data["00-global-defaults.conf"]
-				configString := string(conf)
-				g.Expect(configString).Should(ContainSubstring("[oslo_messaging_rabbit]"))
-				g.Expect(configString).ShouldNot(ContainSubstring("rabbit_quorum_queue=true"))
-				g.Expect(configString).ShouldNot(ContainSubstring("rabbit_transient_quorum_queue=true"))
-				g.Expect(configString).ShouldNot(ContainSubstring("amqp_durable_queues=true"))
-			}, timeout, interval).Should(Succeed())
-
-			// Enable quorum queues by updating the secret
-			secret := th.GetSecret(types.NamespacedName{
+			// Enable quorum queues as the infra-operator TransportURL
+			// controller would on a queue type change.
+			infra.UpdateTransportURLSecretQueueType(types.NamespacedName{
 				Namespace: cinderTest.Instance.Namespace,
 				Name:      cinderTest.RabbitmqSecretName,
-			})
-			secret.Data["quorumqueues"] = []byte("true")
-			Expect(k8sClient.Update(ctx, &secret)).Should(Succeed())
+			}, rabbitmqv1.QueueTypeQuorum)
 
-			// Verify config with quorum queue settings when enabled
-			Eventually(func(g Gomega) {
-				configSecret := th.GetSecret(cinderTest.CinderConfigSecret)
-				g.Expect(configSecret).ShouldNot(BeNil())
-
-				conf := configSecret.Data["00-global-defaults.conf"]
-				configString := string(conf)
-				g.Expect(configString).Should(ContainSubstring("[oslo_messaging_rabbit]"))
-				g.Expect(configString).Should(ContainSubstring("rabbit_quorum_queue=true"))
-				g.Expect(configString).Should(ContainSubstring("rabbit_transient_quorum_queue=true"))
-				g.Expect(configString).Should(ContainSubstring("amqp_durable_queues=true"))
-			}, timeout, interval).Should(Succeed())
+			// Verify the snippet follows the new queue type
+			infra.AssertOslomessagingSnippet(
+				cinderTest.CinderConfigSecret,
+				cinder.OslomessagingSnippetFileName,
+				rabbitmqv1.QueueTypeQuorum,
+			)
 		})
 	})
 
@@ -2067,6 +2062,13 @@ var _ = Describe("Cinder with RabbitMQ Quorum Queues", func() {
 			keystone.SimulateKeystoneServiceReady(cinderTest.CinderKeystoneService)
 			keystone.SimulateKeystoneEndpointReady(cinderTest.CinderKeystoneEndpoint)
 
+			// The message bus secret carries the classic queue snippet
+			infra.AssertOslomessagingSnippet(
+				cinderTest.CinderConfigSecret,
+				cinder.OslomessagingSnippetFileName,
+				rabbitmqv1.QueueTypeMirrored,
+			)
+
 			Eventually(func(g Gomega) {
 				configSecret := th.GetSecret(cinderTest.CinderConfigSecret)
 				g.Expect(configSecret).ShouldNot(BeNil())
@@ -2074,9 +2076,7 @@ var _ = Describe("Cinder with RabbitMQ Quorum Queues", func() {
 				conf := configSecret.Data["00-global-defaults.conf"]
 				configString := string(conf)
 				g.Expect(configString).Should(ContainSubstring("[oslo_messaging_rabbit]"))
-				g.Expect(configString).ShouldNot(ContainSubstring("rabbit_quorum_queue=true"))
-				g.Expect(configString).ShouldNot(ContainSubstring("rabbit_transient_quorum_queue=true"))
-				g.Expect(configString).ShouldNot(ContainSubstring("amqp_durable_queues=true"))
+				g.Expect(configString).ShouldNot(ContainSubstring("rabbit_quorum_queue"))
 			}, timeout, interval).Should(Succeed())
 		})
 	})

@@ -1342,7 +1342,16 @@ func (r *CinderReconciler) generateServiceConfigs(
 		return err
 	}
 	transportURLSecretData := string(transportURLSecret.Data["transport_url"])
-	transportURLQuorumQueues := string(transportURLSecret.Data["quorumqueues"]) == "true"
+	// The oslo_messaging.conf snippet carries the [oslo_messaging_rabbit]
+	// settings matching the RabbitMq cluster's queue type (quorum queues,
+	// stream fanout). Copying it into the config-data secret replaces the
+	// template-side rendering of those settings; a queue type change changes
+	// the snippet, the secret hash and therefore triggers a rollout. The key
+	// is always set so the mounts resolving keys from this secret see the
+	// file: with an infra-operator that does not render the snippet yet, the
+	// file is empty and the service runs with the oslo.messaging defaults.
+	customData[cinder.OslomessagingSnippetFileName] = string(
+		transportURLSecret.Data[rabbitmqv1.TransportURLSecretOslomessagingSnippetKey])
 
 	databaseAccount := db.GetAccount()
 	dbSecret := db.GetSecret()
@@ -1363,7 +1372,6 @@ func (r *CinderReconciler) generateServiceConfigs(
 	templateParameters["MemcachedServers"] = memcached.GetMemcachedServerListString()
 	templateParameters["MemcachedTLS"] = memcached.GetMemcachedTLSSupport()
 	templateParameters["TimeOut"] = instance.Spec.APITimeout
-	templateParameters["QuorumQueues"] = transportURLQuorumQueues
 
 	// MTLS
 	if memcached.GetMemcachedMTLSSecret() != "" {
